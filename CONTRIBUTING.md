@@ -9,7 +9,7 @@ Thank you for your interest in contributing. DocuGardener is licensed under AGPL
 ### Prerequisites
 
 - Python 3.12+
-- Node.js 20+
+- Node.js 20+ (22+ to package the VS Code extension: `@vscode/vsce` 4 requires Node >= 22)
 - Docker + Docker Compose (Colima on macOS)
 - A GitHub App for local webhook testing (see [docs/self-hosting/github-app](https://docugardener.dev/docs/self-hosting/github-app))
 
