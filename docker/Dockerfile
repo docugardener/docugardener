@@ -103,9 +103,13 @@ RUN pip install --no-cache-dir -r requirements.txt
 # upgrade. 4.0's only breaking change is the SoftReadWriteLock on-disk
 # protocol. Nothing here uses it: torch and huggingface_hub take plain
 # FileLock/WeakFileLock, verified against filelock 4.2.4 + huggingface_hub 2.3.0.
-RUN pip install --no-cache-dir "setuptools==84.2.1" "filelock==4.2.4" \
+#
+# 4.3.3 (2026-12-16): 4.2.4 carried 30 Trivy CVEs (CVE-2026-144333..144405,
+# all fixed by 4.3.0). 4.3.3 is the last 4.3.x patch; 4.4.0-4.6.1 shipped seven
+# releases in one week, so they are skipped until that line settles.
+RUN pip install --no-cache-dir "setuptools==84.2.1" "filelock==4.3.3" \
     && python -c "from importlib.metadata import version; v = version('setuptools'); assert v == '84.2.1', v; print('setuptools', v)" \
-    && python -c "from importlib.metadata import version; v = version('filelock'); assert v == '4.2.4', v; print('filelock', v)"
+    && python -c "from importlib.metadata import version; v = version('filelock'); assert v == '4.3.3', v; print('filelock', v)"
 
 # -----------------------------------------------------------------------------
 # Stage 2: Production image
