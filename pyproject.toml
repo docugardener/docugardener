@@ -32,7 +32,8 @@ dependencies = [
     "tree-sitter-typescript>=0.21.0",
     "sentence-transformers>=2.2.0",
     # "pinecone>=3.0.0",  # Installed manually in Dockerfile due to conflict
-    "weaviate-client>=4.10.0",
+    # Keep in step with docker/requirements.txt: 4.25+ refuses server 1.27.0.
+    "weaviate-client>=4.10.0,<4.25",
     "google-generativeai>=0.8.0",
     "openai>=1.0.0",
     "anthropic>=0.49.0",

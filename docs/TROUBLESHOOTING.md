@@ -15,6 +15,7 @@ This document serves as a reference for developers to avoid repeating known issu
    - [Docker Services Down After Restart](#14-docker-services-redispostgresweaviate-down-after-restart)
    - [GitHub App Missing Permissions](#15-github-app-missing-contents-write-permission)
    - [Prod Web Image Ships Stale Dependencies](#17-prod-web-image-ships-stale-dependencies-lockfile-ignored)
+   - [Vector Search Down After an Image Rebuild](#18-vector-search-down-after-an-image-rebuild-weaviate-client-too-new)
 2. [Code Bugs](#2-code-bugs)
    - [fail_job() Destroyed Existing Analysis Data](#21-fail_job-destroyed-existing-analysis-data)
    - [Documentation Generation Gated by Drift Score Threshold](#22-documentation-generation-gated-by-drift-score-threshold)
@@ -269,6 +270,25 @@ echo 'deploy ALL=(root) NOPASSWD: /bin/chown -R deploy\:deploy /opt/docugardener
 sudo chmod 0440 /etc/sudoers.d/docugardener-deploy
 sudo visudo -cf /etc/sudoers.d/docugardener-deploy   # must print "parsed OK"
 sudo -u deploy sudo -n /bin/chown -R deploy:deploy /opt/docugardener/ && echo OK
+```
+
+---
+
+### 1.8 Vector Search Down After an Image Rebuild (Weaviate Client Too New)
+
+| Attribute | Details |
+|-----------|---------|
+| **Symptom** | Backend logs critical `GAP-03: Weaviate unreachable at startup` with `Weaviate version 1.27.0 is not supported. Please use Weaviate version 1.32.0 or higher.` `/health` and the smoke test stay green. PRs still get a drift score, but no documentation updates are generated. |
+| **Root Cause** | `weaviate-client` had no upper bound, so rebuilds picked up 4.25.x, which refuses servers older than 1.32 (in prod from 2026-12-03). |
+| **Affected Component** | `docker/requirements.txt`, `pyproject.toml`, `src/storage/weaviate_db.py` |
+
+**Fix:** the client is capped at `<4.25` in both files. 4.19.2 to 4.24.1 were tested against a real 1.27.0 server. Raise the cap only together with the server image in the compose files and Helm chart.
+
+**Verification after a deploy** (expect a line saying the schema was validated):
+
+```bash
+ssh -i ~/.ssh/docugardener-ops deploy@46.225.145.115 \
+  'docker logs docugardener 2>&1 | grep GAP-03 | tail -1'
 ```
 
 ---

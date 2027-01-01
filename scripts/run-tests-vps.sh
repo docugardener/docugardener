@@ -21,7 +21,7 @@
 #     Run manually before a release — never in an automated loop.
 #
 # ── Cadence reference ────────────────────────────────────────────────────────
-#   Every deploy (auto)   deploy.yml post-deploy step → python web (~3 min)
+#   Every deploy (auto)   deploy.yml post-deploy step → python web (~5 min)
 #   Pre-release sign-off  bash scripts/run-tests-vps.sh e2e --confirm-prod
 #   Monthly Playwright    gh workflow run e2e.yml  (ephemeral DB, no prod)
 #   Pre-release CI        gh workflow run ci.yml   (Actions, no prod)
@@ -38,7 +38,7 @@
 #               Requires: gh CLI authed, full Docker stack running.
 #   playwright  Playwright browser tests against https://docugardener.dev.
 #               ⚠ Hits live production — requires --confirm-prod.
-#               Requires: Node.js 20+, Playwright chromium installed.
+#               Requires: Node.js 22+, Playwright chromium installed.
 # =============================================================================
 
 set -euo pipefail
@@ -219,14 +219,14 @@ if wants e2e; then
   fi
 fi
 
-# Node.js version (needed for web + playwright)
-if wants web || wants playwright; then
+# Host Node.js (needed for playwright only — the web suite brings its own Node in
+# a container, so it must not be skipped on hosts without Node, like the VPS).
+if wants playwright; then
   NODE_VER=$(node --version 2>/dev/null || echo "missing")
   NODE_MAJOR=$(echo "${NODE_VER}" | sed 's/v//' | cut -d. -f1)
-  if [ "${NODE_VER}" = "missing" ] || [ "${NODE_MAJOR:-0}" -lt 20 ]; then
-    warn "Node.js 20+ required for web/playwright suites (found: ${NODE_VER})"
-    wants web && SKIPPED+=("web")
-    wants playwright && SKIPPED+=("playwright")
+  if [ "${NODE_VER}" = "missing" ] || [ "${NODE_MAJOR:-0}" -lt 22 ]; then
+    warn "Node.js 22+ required for the playwright suite (found: ${NODE_VER})"
+    SKIPPED+=("playwright")
   else
     pass "Node.js ${NODE_VER}"
   fi
@@ -274,46 +274,34 @@ if wants python; then
 fi
 
 # ── Suite: web ────────────────────────────────────────────────────────────────
-if wants web && ! [[ " ${SKIPPED[*]} " =~ " web " ]]; then
+if wants web; then
   header "Suite: web (Vitest + TypeScript)"
-
   echo "  Running inside node:26-slim container (openssl installed for Prisma binary detection)"
-  echo "  node_modules cached at ${ROOT}/web/node_modules"
 
-  # apt-get install openssl: enables Prisma to detect OpenSSL 3.x and pick the correct binary.
-  # npm ci: installs/updates node_modules into the mounted web/ dir (cached between runs).
-  # prisma generate: regenerates the query engine for linux/debian-openssl-3.0.x.
+  # web/ is mounted read-only and copied inside the container, so nothing
+  # root-owned (node_modules, coverage, .next) is left in the host checkout.
+  # CPU/memory are capped because on the VPS this runs next to live services.
   set +e
-  docker run --rm \
-    -v "${ROOT}/web:/app" \
-    -w /app \
+  docker run --rm --cpus 2 --memory 3g \
+    -v "${ROOT}/web:/src:ro" \
     node:26-slim \
     sh -c '
+      set -e
+      mkdir /app
+      tar -C /src --exclude=./node_modules --exclude=./.next --exclude=./.env --exclude=./.env.local -cf - . | tar -C /app -xf -
+      cd /app
       apt-get update -qq && apt-get install -y -qq openssl > /dev/null 2>&1
       npm ci --silent
-      npx prisma generate --silent
-      npx vitest run --reporter=verbose
-    ' 2>&1 | tee /tmp/dg-test-vitest.log
-  VITEST_EXIT=${PIPESTATUS[0]}
+      npx prisma generate > /dev/null
+      code=0
+      npx vitest run --maxWorkers=2 || { echo "Vitest failed"; code=1; }
+      npx tsc --noEmit || { echo "TypeScript check failed"; code=1; }
+      exit $code
+    ' 2>&1 | tee /tmp/dg-test-web.log
+  WEB_EXIT=${PIPESTATUS[0]}
   set -e
 
-  echo "  Running TypeScript check..."
-  set +e
-  docker run --rm \
-    -v "${ROOT}/web:/app" \
-    -w /app \
-    node:26-slim \
-    sh -c 'npx tsc --noEmit' 2>&1 | tee /tmp/dg-test-tsc.log
-  TSC_EXIT=${PIPESTATUS[0]}
-  set -e
-
-  if [ "${VITEST_EXIT}" -eq 0 ] && [ "${TSC_EXIT}" -eq 0 ]; then
-    suite_result "web" 0
-  else
-    [ "${VITEST_EXIT}" -ne 0 ] && fail "Vitest failed (exit ${VITEST_EXIT})"
-    [ "${TSC_EXIT}" -ne 0 ]    && fail "TypeScript check failed (exit ${TSC_EXIT})"
-    suite_result "web" 1
-  fi
+  suite_result "web" "${WEB_EXIT}"
 fi
 
 # ── Suite: e2e ────────────────────────────────────────────────────────────────

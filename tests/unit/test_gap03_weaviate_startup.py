@@ -140,3 +140,32 @@ async def test_weaviate_import_error_does_not_raise():
         from src.main import app
 
         await _run_lifespan(app)  # must not raise
+
+
+# ── Client/server version pin ─────────────────────────────────────────────────
+
+
+def test_weaviate_client_cap_matches_in_both_requirement_files():
+    """The client must stay capped below 4.25 while the server image is 1.27.0.
+
+    weaviate-client 4.25+ refuses servers older than 1.32. Without the cap a
+    rebuild silently took vector search down while health checks stayed green.
+    """
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    pattern = re.compile(r"weaviate-client([^\"\s,]+(?:,[^\"\s,]+)*)")
+    specs = {
+        name: pattern.findall((root / name).read_text())
+        for name in ("pyproject.toml", "docker/requirements.txt")
+    }
+    compose = (root / "docker/docker-compose.prod.yml").read_text()
+
+    assert "semitechnologies/weaviate:1.27.0" in compose, (
+        "server image changed: re-test the client against it, then update the cap and this test"
+    )
+    assert specs == {
+        "pyproject.toml": [">=4.10.0,<4.25"],
+        "docker/requirements.txt": [">=4.10.0,<4.25"],
+    }
