@@ -243,7 +243,16 @@ gh workflow run e2e.yml --repo docugardener/docugardener
 
 ## Backups
 
-The `backup-cron` service runs nightly at 02:00 UTC, backing up both PostgreSQL and Weaviate.
+The `backup-cron` service runs nightly at 02:00 UTC, backing up both PostgreSQL and Weaviate. It also takes a backup each time its container starts.
+
+Check that backups are running:
+
+```bash
+docker exec docugardener-backup ls -la /backups
+docker logs --tail 40 docugardener-backup
+```
+
+The container turns `unhealthy` when there is no completed PostgreSQL dump from the last 26 hours, and the daily **VPS Housekeeping** workflow fails for the same reason.
 
 ### What gets backed up
 
@@ -256,14 +265,16 @@ Backups are stored in the `backup-data` Docker volume, shared between the `backu
 
 ### Local retention
 
-By default, PostgreSQL dumps older than **7 days** are automatically deleted. Override with:
+By default, PostgreSQL dumps and Weaviate snapshots older than **7 days** are automatically deleted. Override with:
 
 ```bash
 # in .env.production
 BACKUP_RETENTION_DAYS=14
 ```
 
-### Remote backup to S3 (optional)
+### Remote backup to S3 (strongly recommended)
+
+Local backups live on the same disk as the database. They protect against bad migrations and accidental deletes, **not** against losing the server.
 
 To upload backups to Hetzner Object Storage (or any S3-compatible provider), add these to `.env.production`:
 
@@ -274,32 +285,43 @@ AWS_ACCESS_KEY_ID=your-access-key
 AWS_SECRET_ACCESS_KEY=your-secret-key
 ```
 
-The backup script uses the AWS CLI (`aws s3 cp`) — the `postgres:15-alpine` image does not include it by default. For S3 uploads, swap the backup-cron image to one with `awscli` installed or mount a statically-linked `aws` binary.
+Then recreate the container (`docker compose ... up -d backup-cron`). It installs the AWS CLI at startup when `BACKUP_S3_BUCKET` is set. Only the PostgreSQL dump is uploaded. Set an expiry rule on the bucket: the script does not delete remote files.
 
 ### Manual backup
 
 ```bash
-docker exec docugardener-backup /scripts/backup.sh
+docker exec docugardener-backup bash /scripts/backup.sh
 ```
 
 ### Restore PostgreSQL
 
 ```bash
-# Copy the backup out of the volume
-docker cp docugardener-backup:/backups/pg-20260314-020000.sql.gz ./restore.sql.gz
+# Stop everything that writes to the database
+docker stop docugardener-web docugardener docugardener-worker docugardener-worker-2 docugardener-scheduler
 
-# Restore
-gunzip -c restore.sql.gz | docker exec -i docugardener-postgres \
-    psql -U postgres -d docugardener-web
+# Take a copy of the current state first, then pick the dump to restore
+docker exec docugardener-backup bash /scripts/backup.sh
+docker exec docugardener-backup ls -la /backups
+
+# Restore. Replaces existing tables; all or nothing (rolls back on any error)
+docker exec docugardener-backup gunzip -c /backups/pg-20270314-020000.sql.gz \
+    | docker exec -i docugardener-postgres \
+        psql -U postgres -d docugardener-web -v ON_ERROR_STOP=1 --single-transaction -q
+
+docker start docugardener-web docugardener docugardener-worker docugardener-worker-2 docugardener-scheduler
 ```
+
+Restoring also needs the same `ENCRYPTION_KEY`. Without it, encrypted credentials in the dump cannot be read, so keep a copy of the key outside the server.
 
 ### Restore Weaviate
 
 ```bash
-curl -X POST http://localhost:8080/v1/backups/filesystem/backup-20260314-020000/restore \
-    -H "Content-Type: application/json" \
-    -d '{"include": []}'
+docker exec docugardener-backup wget -qO- \
+    --header "Content-Type: application/json" --post-data '{}' \
+    http://weaviate:8080/v1/backups/filesystem/backup-20270314-020000/restore
 ```
+
+Weaviate refuses to restore a collection that still exists. The index can also be rebuilt by re-analysing the repositories.
 
 ---
 

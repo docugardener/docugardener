@@ -438,7 +438,7 @@ flowchart LR
 
 | Data Store | Backup Strategy | RPO | RTO |
 |-----------|----------------|-----|-----|
-| PostgreSQL | pg_dump (manual/cron) | Per backup frequency | Minutes (restore from dump) |
+| PostgreSQL | pg_dump, nightly (`backup-cron`) + on container start | Up to 24 hours | Minutes (restore from dump) |
 | Weaviate | Volume snapshot | N/A (rebuildable from source repos) | Hours (re-index) |
 | Valkey/Redis | None needed | N/A (ephemeral job queue) | Seconds (restart) |
 

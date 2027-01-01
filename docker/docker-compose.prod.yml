@@ -370,8 +370,13 @@ services:
     command:
       - -c
       - |
-        echo "0 2 * * * /scripts/backup.sh >> /var/log/backup.log 2>&1" | crontab -
-        crond -f -l 2
+        # Output goes to PID 1's stdout, so `docker logs docugardener-backup` shows it.
+        # Called through bash: the script must not depend on its executable bit
+        # (it had none, and every nightly run failed from 2026-04 to 2027-01).
+        if [ -n "$$BACKUP_S3_BUCKET" ]; then apk add --no-cache aws-cli || echo "[backup] WARNING: could not install aws-cli"; fi
+        bash /scripts/backup.sh || echo "[backup] ERROR: startup backup failed"
+        echo "0 2 * * * bash /scripts/backup.sh > /proc/1/fd/1 2>&1 || echo '[backup] ERROR: nightly backup failed' > /proc/1/fd/1" | crontab -
+        exec crond -f -l 2
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
@@ -381,8 +386,17 @@ services:
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
       WEAVIATE_URL: http://weaviate:8080
     volumes:
-      - ../scripts/backup.sh:/scripts/backup.sh:ro
+      # Mount the directory, not the file: git replaces files on deploy, and a
+      # single-file mount keeps pointing at the old, deleted copy.
+      - ../scripts:/scripts:ro
       - backup-data:/backups
+    # Unhealthy when there is no completed Postgres dump from the last 26 hours.
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -maxdepth 1 -name 'pg-*.sql.gz' -size +0 -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      retries: 2
+      start_period: 2m
     depends_on:
       postgres:
         condition: service_healthy

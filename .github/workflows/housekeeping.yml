@@ -42,3 +42,26 @@ jobs:
 
             echo "=== Disk after cleanup ==="
             df -h /
+
+  # Backups failed silently every night from 2026-04 to 2027-01. A failed run here
+  # makes GitHub email the owner.
+  backup-freshness:
+    name: Check last database backup
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: SSH — require a Postgres dump from the last 26 hours
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          username: deploy
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+          script: |
+            set -e
+            docker exec docugardener-backup ls -la /backups
+            if ! docker exec docugardener-backup find /backups -maxdepth 1 -name 'pg-*.sql.gz' -size +0 -mmin -1560 | grep -q .; then
+              echo "ERROR: no Postgres backup in the last 26 hours"
+              docker logs --tail 40 docugardener-backup
+              exit 1
+            fi
+            echo "Backup is fresh"

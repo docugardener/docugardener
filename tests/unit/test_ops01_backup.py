@@ -67,6 +67,14 @@ class TestBackupScriptBasics:
 
 
 class TestBackupScriptPostgres:
+    def test_failed_dump_never_looks_complete(self, backup_script_content):
+        assert 'gzip > "${PG_BACKUP}.partial"' in backup_script_content
+        assert 'mv "${PG_BACKUP}.partial" "${PG_BACKUP}"' in backup_script_content
+
+    def test_does_not_use_tools_missing_from_the_image(self, backup_script_content):
+        code = [ln for ln in backup_script_content.split("\n") if not ln.lstrip().startswith("#")]
+        assert not any("curl" in ln for ln in code)
+
     def test_pg_dump_command_present(self, backup_script_content):
         assert "pg_dump" in backup_script_content
 
@@ -186,7 +194,19 @@ class TestComposeBackupService:
         pytest.fail("backup-cron service image not found")
 
     def test_mounts_backup_script(self, compose_content):
-        assert "backup.sh:/scripts/backup.sh" in compose_content
+        # The directory, not the file: git replaces files on deploy, and a
+        # single-file bind mount keeps pointing at the deleted old copy.
+        assert "../scripts:/scripts:ro" in compose_content
+        assert "backup.sh:/scripts/backup.sh" not in compose_content
+
+    def test_script_is_run_through_bash(self, compose_content):
+        # backup.sh had no executable bit, so calling it directly failed every
+        # night with "Permission denied" from 2026-04 to 2027-01.
+        cron = next(line for line in compose_content.split("\n") if "0 2 * * *" in line)
+        assert "* * * bash /scripts/backup.sh" in cron
+
+    def test_healthcheck_requires_a_recent_dump(self, compose_content):
+        assert "-mmin -1560" in compose_content
 
     def test_mounts_backup_volume(self, compose_content):
         assert "backup-data:/backups" in compose_content
