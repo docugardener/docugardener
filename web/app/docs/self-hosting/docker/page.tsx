@@ -26,7 +26,7 @@ export default function DockerPage() {
         >
           prerequisites
         </Link>
-        , including Docker 24+, Node.js 20+, and an LLM API key (or Ollama installed).
+        , including Docker 24+, Node.js 22+, and an LLM API key (or Ollama installed).
       </div>
 
       {/* ── Step 1 ───────────────────────────────────────── */}

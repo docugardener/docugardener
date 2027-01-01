@@ -32,7 +32,7 @@
 #   python      Unit + integration tests inside the app Docker image.
 #               SQLite in-memory, all mocked. Zero prod impact.
 #   web         Vitest component tests + TypeScript type-check.
-#               Runs in node:20-slim container. Zero prod impact.
+#               Runs in node:26-slim container. Zero prod impact.
 #   e2e         Python e2e tests against https://docugardener.dev.
 #               ⚠ Hits live production — requires --confirm-prod.
 #               Requires: gh CLI authed, full Docker stack running.
@@ -277,7 +277,7 @@ fi
 if wants web && ! [[ " ${SKIPPED[*]} " =~ " web " ]]; then
   header "Suite: web (Vitest + TypeScript)"
 
-  echo "  Running inside node:20-slim container (openssl installed for Prisma binary detection)"
+  echo "  Running inside node:26-slim container (openssl installed for Prisma binary detection)"
   echo "  node_modules cached at ${ROOT}/web/node_modules"
 
   # apt-get install openssl: enables Prisma to detect OpenSSL 3.x and pick the correct binary.
@@ -287,7 +287,7 @@ if wants web && ! [[ " ${SKIPPED[*]} " =~ " web " ]]; then
   docker run --rm \
     -v "${ROOT}/web:/app" \
     -w /app \
-    node:20-slim \
+    node:26-slim \
     sh -c '
       apt-get update -qq && apt-get install -y -qq openssl > /dev/null 2>&1
       npm ci --silent
@@ -302,7 +302,7 @@ if wants web && ! [[ " ${SKIPPED[*]} " =~ " web " ]]; then
   docker run --rm \
     -v "${ROOT}/web:/app" \
     -w /app \
-    node:20-slim \
+    node:26-slim \
     sh -c 'npx tsc --noEmit' 2>&1 | tee /tmp/dg-test-tsc.log
   TSC_EXIT=${PIPESTATUS[0]}
   set -e

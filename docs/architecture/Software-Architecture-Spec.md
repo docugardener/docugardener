@@ -286,7 +286,7 @@ DocuGardener is designed to be deployed easily in both local development environ
 
 ### Prerequisites
 
-- **Runtime Environments**: Python 3.11+ (Analysis Plane) and Node.js 18+ (Control Plane).
+- **Runtime Environments**: Python 3.11+ (Analysis Plane) and Node.js 26 (Control Plane).
 - **Containerization**: Docker & Docker Compose.
 - **Integrations**: GitHub App Credentials (App ID, Webhook Secret, Private Key `.pem`).
 - **AI Inference**: API access to Gemini / Azure OpenAI, OR a local Ollama instance running `llama3` for Air-Gapped deployments.

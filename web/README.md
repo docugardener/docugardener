@@ -12,7 +12,7 @@ The Next.js 15 admin dashboard and API layer for DocuGardener.
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 22+ (26 LTS recommended)
 - PostgreSQL (local or via Docker: `docker-compose up -d` from the project root)
 - GitHub OAuth App credentials (separate from the GitHub App used for webhooks)
 

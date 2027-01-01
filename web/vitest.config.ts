@@ -7,6 +7,9 @@ export default defineConfig({
     test: {
         environment: 'jsdom',
         globals: true,
+        // Node 25+ defines its own global localStorage (undefined without a backing
+        // file), which hides jsdom's. Turn it off in test workers. Needs Node 22.4+.
+        execArgv: ['--no-experimental-webstorage'],
         setupFiles: ['./vitest.setup.ts'],
         exclude: ['node_modules', 'e2e/**', '.next/**'],
         coverage: {

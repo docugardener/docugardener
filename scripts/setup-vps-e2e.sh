@@ -62,17 +62,17 @@ NODE_MAJOR=$(echo "${NODE_VER}" | sed 's/v//' | cut -d. -f1)
 if [ "${NODE_VER}" = "missing" ]; then
   fail "Node.js not found"
   echo ""
-  echo "  Install Node.js 20 via nvm (recommended):"
+  echo "  Install Node.js 26 via nvm (recommended):"
   echo "    curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.0/install.sh | bash"
   echo "    source ~/.bashrc"
-  echo "    nvm install 20 && nvm use 20"
+  echo "    nvm install 26 && nvm use 26"
   echo ""
   echo "  Or via NodeSource:"
-  echo "    curl -fsSL https://deb.nodesource.com/setup_20.x | bash -"
+  echo "    curl -fsSL https://deb.nodesource.com/setup_26.x | bash -"
   echo "    apt-get install -y nodejs"
   exit 1
-elif [ "${NODE_MAJOR:-0}" -lt 20 ]; then
-  fail "Node.js 20+ required — found ${NODE_VER}"
+elif [ "${NODE_MAJOR:-0}" -lt 22 ]; then
+  fail "Node.js 22+ required — found ${NODE_VER}"
   exit 1
 else
   pass "Node.js ${NODE_VER}"

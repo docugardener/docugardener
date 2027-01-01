@@ -189,7 +189,7 @@ graph TD
 - Health check: `curl http://localhost:8000/health`
 
 #### Next.js Frontend (`docker/Dockerfile.web`)
-- Base: `node:20-alpine`
+- Base: `node:26-alpine`
 - 3-stage build: dependencies → build → standalone
 - `output: "standalone"` in `next.config.ts`
 - Copies only `standalone/` + `static/` + `public/` to final stage
